@@ -1,0 +1,135 @@
+#include "device.hpp"
+
+#include "can.h"
+#include "can_driver.hpp"
+#include "cmsis_os2.h"
+#include "dji.hpp"
+
+motors::DJIMotor* motor_clamp_out        = nullptr;
+motors::DJIMotor* motor_clamp_yaw        = nullptr;
+motors::DJIMotor* motor_clamp_roll       = nullptr;
+motors::DJIMotor* motor_clamp_catch      = nullptr;
+motors::DJIMotor* rotate_motor           = nullptr;
+motors::DJIMotor* raiseandlower_motor    = nullptr;
+motors::DJIMotor* catch_motor            = nullptr;
+
+namespace
+{
+
+void can_init()
+{
+    motors::DJIMotor::CAN_FilterInit(&hcan1, 0);
+    CAN_RegisterCallback(&hcan1, motors::DJIMotor::CANBaseReceiveCallback);
+    motors::DJIMotor::CAN_FilterInit(&hcan2, 14);
+    CAN_RegisterCallback(&hcan2, motors::DJIMotor::CANBaseReceiveCallback);
+
+    CAN_InitMainCallback(&hcan1);
+    CAN_Start(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING);
+    CAN_InitMainCallback(&hcan2);
+    CAN_Start(&hcan2, CAN_IT_RX_FIFO0_MSG_PENDING);
+}
+
+constexpr motors::DJIMotor::Config motor_clamp_out_config = {
+    .hcan      = &hcan2,
+    .type      = motors::DJIMotor::Type::M2006_C610,
+    .id1       = 1,
+    .auto_zero = true,
+    .reverse   = false,
+};
+
+constexpr motors::DJIMotor::Config motor_clamp_roll_config = {
+    .hcan      = &hcan2,
+    .type      = motors::DJIMotor::Type::M2006_C610,
+    .id1       = 2,
+    .auto_zero = true,
+    .reverse   = false,
+};
+
+constexpr motors::DJIMotor::Config motor_clamp_yaw_config = {
+    .hcan      = &hcan2,
+    .type      = motors::DJIMotor::Type::M3508_C620,
+    .id1       = 3,
+    .auto_zero = true,
+    .reverse   = false,
+};
+
+constexpr motors::DJIMotor::Config motor_clamp_catch_config = {
+    .hcan      = &hcan2,
+    .type      = motors::DJIMotor::Type::M2006_C610,
+    .id1       = 4,
+    .auto_zero = true,
+    .reverse   = false,
+};
+
+constexpr motors::DJIMotor::Config rotate_motor_config = {
+    .hcan      = &hcan1,
+    .type      = motors::DJIMotor::Type::M2006_C610,
+    .id1       = 1,
+    .auto_zero = false,
+    .reverse   = false,
+};
+
+constexpr motors::DJIMotor::Config catch_motor_config = {
+    .hcan      = &hcan1,
+    .type      = motors::DJIMotor::Type::M2006_C610,
+    .id1       = 2,
+    .auto_zero = false,
+    .reverse   = false,
+};
+
+constexpr motors::DJIMotor::Config raiseandlower_motor_config = {
+    .hcan      = &hcan1,
+    .type      = motors::DJIMotor::Type::M3508_C620,
+    .id1       = 3,
+    .auto_zero = false,
+    .reverse   = false,
+};
+
+void motor_init()
+{
+    using motors::DJIMotor;
+
+    motor_clamp_out        = new DJIMotor(motor_clamp_out_config);
+    motor_clamp_roll       = new DJIMotor(motor_clamp_roll_config);
+    motor_clamp_catch      = new DJIMotor(motor_clamp_catch_config);
+    motor_clamp_yaw        = new DJIMotor(motor_clamp_yaw_config);
+    rotate_motor           = new DJIMotor(rotate_motor_config);
+    catch_motor            = new DJIMotor(catch_motor_config);
+    raiseandlower_motor    = new DJIMotor(raiseandlower_motor_config);
+}
+
+} // namespace
+
+void APP_Device_Init()
+{
+    can_init();
+    motor_init();
+}
+
+void APP_Device_Update()
+{
+    motors::DJIMotor::SendIqCommand(&hcan1, motors::DJIMotor::IqSetCMDGroup::IqCMDGroup_1_4);
+    motors::DJIMotor::SendIqCommand(&hcan2, motors::DJIMotor::IqSetCMDGroup::IqCMDGroup_1_4);
+    motors::DJIMotor::SendIqCommand(&hcan2, motors::DJIMotor::IqSetCMDGroup::IqCMDGroup_5_8);
+}
+
+bool APP_Device_isAllConnected()
+{
+    bool all_connected = true;
+
+    all_connected &= (motor_clamp_out != nullptr) && motor_clamp_out->isConnected();
+    all_connected &= (motor_clamp_roll != nullptr) && motor_clamp_roll->isConnected();
+    all_connected &= (motor_clamp_catch != nullptr) && motor_clamp_catch->isConnected();
+    all_connected &= (motor_clamp_yaw != nullptr) && motor_clamp_yaw->isConnected();
+    all_connected &= (rotate_motor != nullptr) && rotate_motor->isConnected();
+    all_connected &= (catch_motor != nullptr) && catch_motor->isConnected();
+    all_connected &= (raiseandlower_motor != nullptr) && raiseandlower_motor->isConnected();
+
+    return all_connected;
+}
+
+void APP_Device_WaitConnections()
+{
+    while (!APP_Device_isAllConnected())
+        osDelay(1);
+}
